@@ -168,11 +168,24 @@ describe("Pool", function () {
     // 10 Token	\(10^{19}\)
     const initBalanceValue = 1000n * 10n ** 18n;
     // 调用 token0 合约的 mint() 方法，给 testLP 合约铸造并分配 1000 个 token0。
+    // 凭空铸造 initBalanceValue 数量的 token0，给 testLP
+    //  token0.write.mint    它解决的是：
+    // “我得先有 Token，才能拿这些 Token 去提供流动性。”
     await token0.write.mint([testLP.address, initBalanceValue]);
     await token1.write.mint([testLP.address, initBalanceValue]);
 
     // 调用 TestLP 合约的 mint() 方法，让 testLP 向 pool 提供 20,000,000 份流动性
+    // 让 TestLP 使用自己持有的 token0 和 token1，向指定的 Pool 增加 20,000,000 份流动性
     // mint 20000000 份流动性  mint 通常就是“铸造”
+    //     为什么需要传入 token0.address？
+    // 因为 TestLP 合约需要知道：
+    // 1. 要使用哪一种 token0？
+    // 2. 要使用哪一种 token1？
+    // 3. 应该从哪里转出这两种 Token？
+    // 4. 应该向哪个 Pool 提供流动性？
+    // 把两个 Token 合约的地址作为参数告诉 TestLP，让 TestLP 知道应该操作哪两个 Token。
+    //     TestLP 要给这个 Pool 增加流动性，就必须知道：
+    // 我要提供的是哪两个 Token？
     await testLP.write.mint([
       testLP.address,
       20000000n,
@@ -194,12 +207,46 @@ describe("Pool", function () {
     expect(await token1.read.balanceOf([pool.address])).to.equal(
       initBalanceValue - (await token1.read.balanceOf([testLP.address]))
     );
+    // 读取 Pool 合约中，属于 testLP.address 这个地址的流动性头寸（Position）信息
+    //     你可以把**流动性头寸（Liquidity Position）**理解成：
+    // 某个用户在一个交易池里投入了多少流动性，以及由此产生了多少手续费收益。
 
+    // 它本质上就是用户在 Uniswap V3 交易池中的一份流动性记录。
+    // 1. 举个例子
+    // 假设有一个 ETH/USDT 交易池。
+
+    // 你作为 LP（流动性提供者）：
+    // - 投入一定数量的 ETH。
+    // - 投入一定数量的 USDT。
+    // - 向交易池提供流动性。
+    // 那么 Pool 就需要记录：
+    // 用户 A 的流动性头寸
+    // │
+    // ├── 提供了多少流动性（Liquidity）
+    // │
+    // ├── 已记录的手续费增长情况
+    // │
+    // ├── 已计算但尚未领取的手续费
+    // │
+    // └── 其他手续费计算数据
+    // 这份记录就是你的 Position（头寸）
     const position = await pool.read.positions([testLP.address]);
+    // deep.equal 就是深度比较，检查数组或对象内部的数据是否完全一致。
+    // 检查 Pool 合约中，testLP 的流动性头寸数据，是否与预期的五个数值完全一致。
+    // 五个数值分别代表什么？
+    //     [
+    //       20000000n, // liquidity：流动性数量
+    //       0n,        // feeGrowthInside0LastX128：token0 手续费增长记录
+    //       0n,        // feeGrowthInside1LastX128：token1 手续费增长记录
+    //       0n,        // tokensOwed0：待领取的 token0
+    //       0n         // tokensOwed1：待领取的 token1
+    //     ]
     expect(position).to.deep.equal([20000000n, 0n, 0n, 0n, 0n]);
+    // 读取 Pool 交易池当前的总流动性，并检查它是否等于 20,000,000。
     expect(await pool.read.liquidity()).to.equal(20000000n);
 
     // 继续 mint 50000
+    // 调用 TestLP 合约的 mint() 方法，让 testLP 向 pool 提供  50000份流动性
     await testLP.write.mint([
       testLP.address,
       50000n,
@@ -209,18 +256,23 @@ describe("Pool", function () {
     ]);
     expect(await pool.read.liquidity()).to.equal(20050000n);
     expect(await token0.read.balanceOf([pool.address])).to.equal(
+      //initBalanceValue  给 testLP 合约铸造并分配 1000 个 token0
       initBalanceValue - (await token0.read.balanceOf([testLP.address]))
     );
     expect(await token1.read.balanceOf([pool.address])).to.equal(
       initBalanceValue - (await token1.read.balanceOf([testLP.address]))
     );
 
-    // burn 10000
+    // burn 10000  burn  燃烧销毁
+    // 调用 TestLP 合约的 burn() 方法，从这个 LP 的流动性头寸中移除 10,000 份流动性。
+    // pool.address：指定从哪个 Pool 中移除
     await testLP.write.burn([10000n, pool.address]);
     expect(await pool.read.liquidity()).to.equal(20040000n);
 
     // create new LP
     const testLP2 = await hre.viem.deployContract("TestLP");
+    // 调用 token0 合约的 mint() 方法，给 testLP2 合约铸造并分配 1000 个 token0。
+    // 凭空铸造 initBalanceValue 数量的 token0，给 testLP
     await token0.write.mint([testLP2.address, initBalanceValue]);
     await token1.write.mint([testLP2.address, initBalanceValue]);
     await testLP2.write.mint([
@@ -231,24 +283,39 @@ describe("Pool", function () {
       token1.address,
     ]);
     expect(await pool.read.liquidity()).to.equal(20043000n);
-
+    // LP1 和 LP2 总共放进 Pool 里的 token0 数量
     const totalToken0 =
       initBalanceValue -
-      (await token0.read.balanceOf([testLP.address])) +
-      (initBalanceValue - (await token0.read.balanceOf([testLP2.address])));
+      // 去 token0 合约里查一下：`testLP` 这个地址现在有多少 token0
+      (await token0.read.balanceOf([testLP.address]))    
+     + (initBalanceValue - (await token0.read.balanceOf([testLP2.address])));
     // 判断池子里面的 token0 是否等于 LP1 和 LP2 减少的 token0 之和
     expect(await token0.read.balanceOf([pool.address])).to.equal(totalToken0);
 
+    //     burn = 减少仓位
+    // collect = 提取 Token
     // burn all liquidity for LP
+    // burn(20040000n) 减少的是“流动性数量”，不是直接把 Token 从 Pool 余额里转走。
+    //  burn
+    //  ↓
+    // 流动性记录减少
+    //  ↓
+    // Token 仍然在 Pool
     await testLP.write.burn([20040000n, pool.address]);
     expect(await pool.read.liquidity()).to.equal(3000n);
 
     // 判断池子里面的 token0 是否等于 LP1 和 LP2 减少的 token0 之和，burn 只是把流动性返回给 LP，不会把 token 返回给 LP
     expect(await token0.read.balanceOf([pool.address])).to.equal(totalToken0);
     // collect, all balance return to testLP
+    //  Pool
+    //   ↓
+    // 把属于 testLP 的 token0 / token1
+    //   ↓
+    // testLP.address
     await testLP.write.collect([testLP.address, pool.address]);
 
     // 因为取整的原因，提取流动性之后获得的 token 可能会比之前少一点
+    // 最初给 testLP 的 token0  - collect 后 testLP 剩余的 token0 =  还没拿回来的 token0
     expect(
       Number(initBalanceValue - (await token0.read.balanceOf([testLP.address])))
     ).to.lessThan(10);
@@ -268,6 +335,11 @@ describe("Pool", function () {
     await token1.write.mint([testLP.address, initBalanceValue]);
 
     // mint 多一些流动性，确保交易可以完全完成
+    // liquidityDelta 不是 token0 的数量，而是 流动性数量（liquidity）
+    //     token0.write.mint()	铸造 token0
+    // token1.write.mint()	铸造 token1
+    // testLP.write.mint()	增加流动性头寸
+    // LP 提供 Token，Pool 记录 Liquidity。
     const liquidityDelta = 1000000000000000000000000000n;
     // mint 多一些流动性，确保交易可以完全完成
     await testLP.write.mint([
@@ -277,8 +349,9 @@ describe("Pool", function () {
       token0.address,
       token1.address,
     ]);
-
+    // 读取 testLP 合约当前持有多少 token0，并把结果保存到 lptoken0 变量中。
     const lptoken0 = await token0.read.balanceOf([testLP.address]);
+    // 这个数字是开发者之前通过运行代码或计算得到的预期结果，提前写进测试用例。
     expect(lptoken0).to.equal(99995000161384542080378486215n);
 
     const lptoken1 = await token1.read.balanceOf([testLP.address]);
@@ -286,9 +359,12 @@ describe("Pool", function () {
 
     // 通过 TestSwap 合约交易
     const testSwap = await hre.viem.deployContract("TestSwap");
+    // 最低价格设为 1000
     const minPrice = 1000;
     const minSqrtPriceX96: bigint = BigInt(
-      encodeSqrtRatioX96(minPrice, 1).toString()
+      // 把小数放大 2^96 倍，用整数来保存。
+      // encodeSqrtRatioX96(10000, 1)：把“token1 / token0 = 10000”这个价格，转换成 Uniswap V3 的 sqrtPriceX96 格式。
+      encodeSqrtRatioX96(minPrice, 1).toString()  // 可以理解为 token0 = 10,000 token1
     );
 
     // 给 testSwap 合约中打入 token0 用于交易
@@ -298,41 +374,176 @@ describe("Pool", function () {
       300n * 10n ** 18n
     );
     expect(await token1.read.balanceOf([testSwap.address])).to.equal(0n);
+    // 先“模拟执行”一次 testSwap()，看看如果卖出 100 个 token0，会得到什么结果，但实际上不会真正修改链上状态
+    // simulate 模拟调用合约函数
+    //     相当于问合约：
+    // “如果我现在执行一次 testSwap()，结果会是什么？”
+
+    // 但是不真正执行交易、不改变 Pool 的价格、余额等状态。
+
+    // 所以它类似于：
+    // 试运行
+    //   ↓
+    // 计算这次 Swap 的结果
+    //   ↓
+    // 返回结果
+    //   ↓
+    // 但不真正扣 Token
+    
+    // token0
+    //   ↓
+    // 卖出 100 个
+    //   ↓
+    // Pool
+    //   ↓
+    // 得到 token1
     const result = await testSwap.simulate.testSwap([
-      testSwap.address,
+      testSwap.address,  //谁来执行这次 Swap？
       100n * 10n ** 18n, // 卖出 100 个 token0
-      minSqrtPriceX96,
-      pool.address,
-      token0.address,
+      minSqrtPriceX96,  //Swap 过程中，价格最低不能跌破 1000
+      pool.address,  //告诉 testSwap： 我要在哪一个交易池里面进行 Swap？
+      token0.address,  //告诉 testSwap： 我要拿哪两个 Token 进行交易。
       token1.address,
     ]);
-    expect(result.result[0]).to.equal(100000000000000000000n); // 需要 100个 token0
-    expect(result.result[1]).to.equal(-996990060009101709255958n); // 大概需要 100 * 10000 个 token1
+    //     卖出：
+    // 100 token0
 
+    // 得到：
+    // ≈ 997,000 token1
+
+    // 为什么不是刚好 1000，0000 token1？
+    // 因为池子当前价格是：
+    // 1 token0 ≈ 10000 token1
+
+    // 但 Swap 过程中价格会变化。
+
+    // 你卖出大量 token0：
+    // 100 token0
+    //      ↓
+    // Pool
+    //      ↓
+    // token0 变多
+    // token1 变少
+    //      ↓
+    // token0 相对变便宜
+
+    // 同时还要扣 0.3% 手续费，所以最终拿到的 token1 会低于简单计算的理论值。
+
+    // 1 token0 ≈ 10,000 token1
+    //     因此卖出：
+    // 100 token0
+
+    // 理论上：
+    // 100 × 10,000
+    // = 1,000,000 token1
+    expect(result.result[0]).to.equal(100000000000000000000n); // 需要 100个 token0
+    expect(result.result[1]).to.equal(-996990060009101709255958n); // 大概得到 997,000 token1
+    // 这里是真正执行 Swap，而不是模拟
+    // testSwap 合约
+    //     ↓
+    // 真正调用 testSwap()
+    //     ↓
+    // 卖出 100 个 token0
+    //     ↓
+    // 在 pool 中进行兑换
+    //     ↓
+    // 得到约 996,990 个 token1
+    //     ↓
+    // 真正改变 Pool 的价格和 Token 余额
     await testSwap.write.testSwap([
       testSwap.address,
-      100n * 10n ** 18n,
+      100n * 10n ** 18n,  //100 个 token0 的链上实际数量
       minSqrtPriceX96,
       pool.address,
       token0.address,
       token1.address,
     ]);
+    // 计算 testSwap 实际花掉了多少 token0。
+    //     一开始有 300 个 token0
+    //         ↓
+    // Swap 后还剩多少 token0？
+    //         ↓
+    // 300 - 剩余数量
+    //         ↓
+    // = 实际花掉的 token0
     const costToken0 =
       300n * 10n ** 18n - (await token0.read.balanceOf([testSwap.address]));
+      // 读取 testSwap 现在有多少 token1
     const receivedToken1 = await token1.read.balanceOf([testSwap.address]);
+    // 读取 Swap 之后 Pool 的新价格
     const newPrice = (await pool.read.sqrtPriceX96()) as bigint;
+    // 读取 Swap 之后 Pool 当前的流动性
     const liquidity = await pool.read.liquidity();
+    // const sqrtPriceX96 = encodeSqrtRatioX96(10000, 1); 确定了初始价格 = 10000
+    //     可以拆成三步理解：
+
+    // 第一步：设定价格比例
+    // P=10000/1=100 
+    // 也就是 1 个 token0 对应 10000 个 token1。
+
+    // 第二步：对价格开平方
+    // 开根号p =100
+
+    // 第三步：转换成 X96 格式
+    // sqrtPriceX96=100乘以 2^{96}
+    // =7922816251426433759354395033600
+    // 初始价格 = 10000
+    //     卖出 100 token0  在  testSwap.write.testSwap中  卖出 100 token0 
+    //         ↓
+    // 扣除手续费
+    //         ↓
+    // 根据当前 Liquidity 计算价格变化
+    //         ↓
+    // 得到新的 sqrtPriceX96
+    //         ↓
+    // 7922737261735934252089901697281
     expect(newPrice).to.equal(7922737261735934252089901697281n);
-    expect(sqrtPriceX96 - newPrice).to.equal(78989690499507264493336319n); // 价格下跌
+    // sqrtPriceX96 这是 Swap 之前的价格对应的值 
+    // 卖出 100 token0 之后，池子的价格确实向下移动了这么多
+    //     那这个“下降”为什么会发生？
+    // 核心有 两个因素：
+    // ① 卖出 100 token0 → 池子里的 token0 增加、token1 减少
+    // ② 0.3% 手续费也会影响实际得到的 token1
+    expect(sqrtPriceX96 - newPrice).to.equal(78989690499507264493336319n); // 这句话是在测试 Swap 之后，价格到底下降了多少。
     expect(liquidity).to.equal(liquidityDelta); // 流动性不变
 
     // 用户消耗了 100 个 token0
     expect(costToken0).to.equal(100n * 10n ** 18n);
     // 用户获得了大约 100 * 10000 个 token1
-    expect(receivedToken1).to.equal(996990060009101709255958n);
+    // ① 先算初始 sqrtPriceX96
+    // 初始价格：10000
+    // 所以：sqrt(10000) = 100
+    // Uniswap V3 的：sqrtPriceX96 = √价格 × 2^96
+    // 因此：
+    // sqrtPriceX96
+    // = 100 × 2^96
+    // = 100 × 79228162514264337593543950336
+    //  = 7922816251426433759354395033600
+    // ② 卖出 100 token0，先扣 0.3% 手续费
+    // 在你这个 卖出 token0、得到 token1 的 Swap 中，手续费扣的是 token0，也就是输入代币
+    expect(receivedToken1).to.equal(996990060009101709255958n); //是 Swap 实际执行后，`testSwap` 合约收到的 token1 数量
 
     // 提取流动性，调用 burn 方法
     await testLP.write.burn([liquidityDelta, pool.address]);
+    // ① 一开始给 testLP 铸造多少 token0？
+    //     const initBalanceValue =
+    //   100000000000n * 10n ** 18n;
+
+    // await token0.write.mint([
+    //   testLP.address,
+    //   initBalanceValue
+    // ]);
+    //  testLP 原来有很多 token0； 100000000000n * 10n ** 18n;
+    //         ↓
+    // ② 然后 testLP 提供流动性
+    // 提供流动性    testLP.write.mint   让 testLP 向 pool 提供流动性  100000000000n
+    // 注意 liquidityDelta 是 Liquidity 数量，不是 token0 数量。
+    // 但是执行 testLP.mint() 的过程中，Pool 会从 testLP 转走一部分 token0 和 token1。
+    //         ↓
+    // Pool 拿走一部分 token0
+    //         ↓
+    // testLP 剩下：
+    // 99995000161384542080378486215
     // 查看当前 token 数量
     expect(await token0.read.balanceOf([testLP.address])).to.equal(
       99995000161384542080378486215n
@@ -341,6 +552,23 @@ describe("Pool", function () {
     await testLP.write.collect([testLP.address, pool.address]);
     // 判断 token 是否返回给 testLP，并且大于原来的数量，因为收到了手续费，并且有交易换入了 token0
     // 初始的 token0 是 const initBalanceValue = 100000000000n * 10n ** 18n;
+    // 1. 最开始给 testLP：流入 1000 亿 token0
+    //     const initBalanceValue =
+    //   100000000000n * 10n ** 18n;
+    // await token0.write.mint([
+    //   testLP.address,
+    //   initBalanceValue
+    // ]);
+    // 2. testLP 提供流动性：流出一部分 token0
+    // 3. Swap：  100 token0：从 testSwap 流入 Pool
+    //     Swap：
+    // testSwap
+    //   │
+    //   │ 流出 100 token0
+    //   ↓
+    // Pool
+    // 4. burn：流动性取出，但 token0 还没回 testLP
+    // 5. collect：Pool → testLP，token0 最终流入
     expect(await token0.read.balanceOf([testLP.address])).to.equal(
       100000000099999999999999999998n
     );
