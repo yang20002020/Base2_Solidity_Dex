@@ -9,15 +9,29 @@ describe("PositionManager", function () {
     const poolManager = await hre.viem.deployContract("PoolManager");
     const tokenA = await hre.viem.deployContract("TestToken");
     const tokenB = await hre.viem.deployContract("TestToken");
+    // 根据合约地址排序，地址小的作为 token0
     const token0 = tokenA.address < tokenB.address ? tokenA : tokenB;
     const token1 = tokenA.address < tokenB.address ? tokenB : tokenA;
+    // 根据价格 1 计算对应的 Tick 下限
     const tickLower = TickMath.getTickAtSqrtRatio(encodeSqrtRatioX96(1, 1));
+    // 根据价格 40000 计算对应的 Tick 上限
     const tickUpper = TickMath.getTickAtSqrtRatio(encodeSqrtRatioX96(40000, 1));
+    // 交易手续费率：3000 ， 0.3%
     const fee = 3000;
-
+    // 获取第一个测试钱包客户端
     const [owner] = await hre.viem.getWalletClients();
+    // 获取这个钱包的区块链地址
     const [sender] = await owner.getAddresses();
-
+    // 创建并初始化一个 token0-token1 交易池
+    //     token0 + token1
+    //       ↓
+    // 创建 Pool
+    //       ↓
+    // 价格范围：1 ～ 40000
+    //       ↓
+    // 手续费：0.3%
+    //       ↓
+    // 初始价格：10000      
     await poolManager.write.createAndInitializePoolIfNecessary([
       {
         token0: token0.address,
@@ -28,14 +42,17 @@ describe("PositionManager", function () {
         sqrtPriceX96: BigInt(encodeSqrtRatioX96(10000, 1).toString()),
       },
     ]);
-
+    // 读取 PoolManager 合约刚才触发的 PoolCreated 事件
     const createEvents = await poolManager.getEvents.PoolCreated();
+    // 从 PoolCreated 事件中取出刚创建的 Pool 地址
     const poolAddress: `0x${string}` = createEvents[0].args.pool || "0x";
+    // 根据刚才拿到的 poolAddress，连接到这个已经部署好的 Pool 合约。
     const pool = await hre.viem.getContractAt("Pool" as string, poolAddress);
-
+    // 部署一个 PositionManager 合约，并把 PoolManager 的地址传给它
     const manager = await hre.viem.deployContract("PositionManager", [
       poolManager.address,
     ]);
+    // 获取一个“只读型”的区块链客户端，用来读取区块链上的数据
     const publicClient = await hre.viem.getPublicClient();
     return {
       token0,
@@ -59,18 +76,43 @@ describe("PositionManager", function () {
     await token1.write.mint([sender, initBalanceValue]);
 
     // sender approve manager
+    // 让 sender 授权 PositionManager 合约，最多可以从 sender 账户转走 initBalanceValue 数量的 token0。
+    // approve 只是授权，并没有真正把 token0 转给 PositionManager。
     await token0.write.approve([manager.address, initBalanceValue]);
     await token1.write.approve([manager.address, initBalanceValue]);
 
     // mint
+    //  sender
+    //   │
+    //   │ 提供 token0 + token1
+    //   ↓
+    // PositionManager.mint()
+    //   │
+    //   ↓
+    // Pool 增加流动性
+    //   │
+    //   ↓
+    // sender 获得一个 LP 头寸 NFT
+    // NFT 就是 Non-Fungible Token（非同质化代币）
+    // 一个 NFT 就像区块链上的“唯一凭证/编号”。
+    //     这个 NFT 的作用是：
+    // 证明“这个具体的 LP 头寸属于谁”。
+    //     LP 头寸 = 一份具体的流动性仓位
+    // NFT = 这份仓位的“所有权凭证”
     await manager.write.mint([
       {
         token0: token0.address,
         token1: token1.address,
+       // 使用第 0 个池子/头寸配置
         index: 0,
+         // NFT 头寸的持有人
         recipient: sender,
+        // sender 最多愿意拿出 1000 token0 + 1000 token1 来添加流动性。
+         // sender最多愿意提供 1000 个 token0
         amount0Desired: 1000n * 10n ** 18n,
+        // sender最多愿意提供 1000 个 token1
         amount1Desired: 1000n * 10n ** 18n,
+         // 截止时间：当前时间 + 3 秒
         deadline: BigInt(Date.now() + 3000),
       },
     ]);
@@ -79,6 +121,7 @@ describe("PositionManager", function () {
     expect(await token0.read.balanceOf([sender])).to.equal(
       999949496579641839195n
     );
+    // Uniswap V3 根据当前价格 + Tick 区间 + 实际确定的 liquidity计算出来的
     expect(await token0.read.balanceOf([pool.address])).to.equal(
       50503420358160805n
     );
