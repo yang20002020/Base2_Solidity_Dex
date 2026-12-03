@@ -134,11 +134,42 @@ describe("PositionManager", function () {
     // 50,503,420,358,160,805
     // 计算sqrtPriceX96 是为了得到liquidity；根据liquidity得到  实际需要的 token0
     // initBalanceValue减去  流动性中实际需要的 token0  =999949496579641839195n 
+    // 50,503,420,358,160,805 就是这次 mint 创建 LP 流动性实际消耗的 token0 数量
+    // 但严格来说，liquidity 本身不是 token0 数量
+    //   liquidity
+    //     ↓
+    // 决定需要多少 token0 + token1
+    //     ↓
+    // 实际扣除 token0 = 0.050503420358160805
     // mint 成功，检查余额
     expect(await token0.read.balanceOf([sender])).to.equal(
       999949496579641839195n
     );
-    // Uniswap V3 根据当前价格 + Tick 区间 + 实际确定的 liquidity计算出来的
+    //  检查 Pool 合约里实际收到的 token0 是否等于 50,503,420,358,160,805
+    // sender
+    //   │
+    //   │ mint 创建流动性
+    //   │
+    //   │ 实际转出 50,503,420,358,160,805 token0
+    //   ↓
+    // Pool
+    //   │
+    //   └── balanceOf(pool.address)
+    //        = 50,503,420,358,160,805
+
+    // 创建流动性liquidity消耗的token0等于池子里的token0的数量
+    //  创建 LP 流动性实际消耗的 token0
+    //         =
+    // Pool 因这次 mint 收到的 token0
+    
+    // “liquidity” ≠ token0 数量。
+    //     liquidity
+    //    ↓
+    // 决定需要多少 token0 + token1
+    //    ↓
+    // 实际需要 token0
+    //    ↓
+    // 转入 Pool
     expect(await token0.read.balanceOf([pool.address])).to.equal(
       50503420358160805n
     );
