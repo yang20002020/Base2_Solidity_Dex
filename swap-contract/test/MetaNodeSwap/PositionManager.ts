@@ -116,7 +116,24 @@ describe("PositionManager", function () {
         deadline: BigInt(Date.now() + 3000),
       },
     ]);
-
+    //     当前价格 = 10000
+    // 价格范围 = 1 ~ 40000
+    //         ↓
+    // sqrtPriceX96
+    //         ↓
+    // 价格区间对应的 sqrtPrice
+    //         ↓
+    // 根据 1000 token0 + 1000 token1
+    //         ↓
+    // 分别计算这两种 token 能支持多少 liquidity
+    //         ↓
+    // 取较小的 liquidity
+    //         ↓
+    // 这个 liquidity 决定实际需要多少 token0
+    //         ↓
+    // 50,503,420,358,160,805
+    // 计算sqrtPriceX96 是为了得到liquidity；根据liquidity得到  实际需要的 token0
+    // initBalanceValue减去  流动性中实际需要的 token0  =999949496579641839195n 
     // mint 成功，检查余额
     expect(await token0.read.balanceOf([sender])).to.equal(
       999949496579641839195n
