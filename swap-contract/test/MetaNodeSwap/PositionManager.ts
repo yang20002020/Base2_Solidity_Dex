@@ -175,14 +175,39 @@ describe("PositionManager", function () {
     );
 
     // sender 收到了 NFT
+    // manager.read.ownerOf([1n])   根据 NFT 的编号（tokenId），查询这个 NFT 当前属于哪个区块链地址
     expect(await manager.read.ownerOf([1n])).to.equal(sender);
 
     // burn
+    // 销毁编号为 1 的 LP 头寸 NFT，同时将这份头寸中的流动性移除。
     await manager.write.burn([1n]);
     // collet
+    // 从 PositionManager 中提取编号为 1 的 LP 头寸已经累计、可以领取的 token0 和 token1，并转给 sender。
     await manager.write.collect([1n, sender]);
 
     // 检查余额，因为取整的问题，所以可能会有一点损耗
+    //     token0 余额变化
+    // Mint 前
+
+    // 1000
+
+    // Mint 扣除
+
+    // -0.050503420358160805
+
+    // Mint 后
+
+    // 999.949496579641839195
+
+    // Collect 退回
+
+    // +0.050503420358160804
+
+
+    // 最终余额
+    // 999.999999999999999999
+    //     为什么退回来之后少了 1 wei？
+    // 因为 Solidity 的整数运算存在精度截断。
     expect(await token0.read.balanceOf([sender])).to.equal(
       999999999999999999999n
     );

@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cd /home/nil/dev/Base2_Solidity_Dex/swap-contract && npx hardhat compile 2>&1 | tail -8)",
+      "Bash(cd /home/nil/dev/Base2_Solidity_Dex/swap-contract && node -e \"const p=require\\('./node_modules/@openzeppelin/contracts/package.json'\\); console.log\\('OZ installed:', p.version\\)\"; grep -A2 '\"node_modules/@openzeppelin/contracts\"' package-lock.json | head -3; head -3 node_modules/@openzeppelin/contracts/utils/Bytes.sol; ls ~/.cache/hardhat-nodejs/compilers-v2/linux-amd64/ 2>/dev/null)"
+    ]
+  }
+}
