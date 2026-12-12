@@ -199,7 +199,7 @@ describe("PositionManager", function () {
 
     // 999.949496579641839195
 
-    // Collect 退回
+    // collect 退回
 
     // +0.050503420358160804
 
@@ -212,17 +212,28 @@ describe("PositionManager", function () {
       999999999999999999999n
     );
   });
+  // 这段测试代码的核心目的，是验证 Uniswap V3 风格的流动性池中，LP 提供流动性后，经过 Swap 交易产生手续费，再通过 Burn + Collect 提取流动性和手续费，最终 LP 能拿回多少 Token。
+  // 这段代码实际上在验证三个东西：
+  // 1. LP 提供了两笔流动性。
+  // 2. 交易者通过 Swap 进行交易，产生手续费。
+  // 3. LP 分别 Burn、Collect 两个 NFT 头寸，验证手续费和本金是否正确返还
+  //   头寸（Position），简单来说就是：你在某个金融市场中持有的一份投资仓位或资产配置。
 
+  // 在 Uniswap V3 中，头寸特指 LP 提供的一笔流动性。
   it("collet with fee", async function () {
+    // 1. 初始化环境
     const { pool, token0, token1, manager, sender } = await loadFixture(
       deployFixture
     );
-
+    // 2. 给 LP 账户铸造 Token
     const initBalanceValue = 100000000000n * 10n ** 18n;
     await token0.write.mint([sender, initBalanceValue]);
     await token1.write.mint([sender, initBalanceValue]);
 
     // sender approve manager
+    // 授权 Manager 使用 Token
+    // LP 账户虽然拥有 Token，但是 Manager 合约不能直接拿走 LP 的 Token。
+    // 因此需要授权：   
     await token0.write.approve([manager.address, initBalanceValue]);
     await token1.write.approve([manager.address, initBalanceValue]);
 
