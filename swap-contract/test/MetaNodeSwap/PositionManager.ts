@@ -234,6 +234,9 @@ describe("PositionManager", function () {
     // 授权 Manager 使用 Token
     // LP 账户虽然拥有 Token，但是 Manager 合约不能直接拿走 LP 的 Token。
     // 因此需要授权：   
+    //     ERC20 的 approve 有两个角色：
+    // ● msg.sender：授权人，也就是 LP。
+    // ● spender：被授权人，也就是 Manager。
     await token0.write.approve([manager.address, initBalanceValue]);
     await token1.write.approve([manager.address, initBalanceValue]);
 
