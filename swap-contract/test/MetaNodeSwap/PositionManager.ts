@@ -241,6 +241,13 @@ describe("PositionManager", function () {
     await token1.write.approve([manager.address, initBalanceValue]);
 
     // mint 多一些流动性，确保交易可以完全完成
+    // 第一次 Mint
+    //     这里分别提供：
+    // - Token0：99999999000 枚
+    // - Token1：99999999000 枚
+    // 注意，实际消耗量不一定等于 Desired 数量。
+
+    // amount0Desired 和 amount1Desired 表示最大愿意投入的数量，实际数量由当前价格、Tick 区间和流动性计算决定。
     await manager.write.mint([
       {
         token0: token0.address,
@@ -254,6 +261,28 @@ describe("PositionManager", function () {
     ]);
 
     // mint anthor 1000
+    // 第二次 Mint
+    // 再提供各 1000 Token。
+    //     为什么要分两次？
+
+    // 因为这会创建两个独立的 LP 头寸。
+    // LP 头寸 NFT
+    // NFT ID = 1
+
+    // 第一次 Mint
+
+    // 头寸 1
+
+
+    // NFT ID = 2
+
+    // 第二次 Mint
+
+    // 头寸 2
+
+    // 两个 NFT 分别记录各自的流动性、手续费增长情况和待领取 Token。
+
+    // 注意：这里假设 Manager 每次 Mint 成功后按顺序分配 NFT ID 1 和 2。
     await manager.write.mint([
       {
         token0: token0.address,
@@ -267,15 +296,47 @@ describe("PositionManager", function () {
     ]);
 
     // 通过 TestSwap 合约交易
+    // 1. 部署 TestSwap
     const testSwap = await hre.viem.deployContract("TestSwap");
     const minPrice = 1000;
+    // 2. 设置最低价格
+    //     这里将价格 1000 转换成 Uniswap 使用的平方根价格格式：
+    //    sqrt{1000}\times 2^{96}
+    // 为什么？
+    // 因为 Uniswap V3 内部不是直接使用普通价格，而是使用：
+    // sqrtPriceX96=\sqrt{P}\times 2^{96}
+    // 其中 P是 Token1 / Token0 的价格。
     const minSqrtPriceX96: bigint = BigInt(
       encodeSqrtRatioX96(minPrice, 1).toString()
     );
 
     // 给 testSwap 合约中打入 token0 用于交易
+    // 3. 给 TestSwap 准备资金 
+    //   给 TestSwap 合约 300 个 Token0。
     await token0.write.mint([testSwap.address, 300n * 10n ** 18n]);
+    // 4. 执行交易  
+    //     参数	含义
+    // testSwap.address	交易相关的账户
+    // 100 Token0	输入交易数量
+    // minSqrtPriceX96	价格限制
+    // pool.address	交易池
+    // token0.address	输入 Token
+    // token1.address	输出 Token
+    // 也就是说：
+    // TestSwap
+    //    |
+    //    | 输入 100 Token0
+    //    v
+    // Pool
+    //    |
+    //    | 输出 Token1
+    //    v
+    // TestSwap
+    // 因为 Pool 设置了手续费率，所以这次 Swap 会产生手续费。
 
+    // 注意：手续费并不是直接转到 LP 的钱包里，而是先记录在 Pool 的手续费累计机制中。
+
+    // 之后 LP 才能通过 Burn 和 Collect 领取。
     await testSwap.write.testSwap([
       testSwap.address,
       100n * 10n ** 18n,
@@ -286,21 +347,39 @@ describe("PositionManager", function () {
     ]);
 
     // 提取流动性，调用 burn 方法
+    // 五、第四阶段：Burn，销毁流动性
+    //     这两行分别处理两个 NFT 头寸。
+
+    // 这里要区分两个概念：
+    // 操作	含义
+    // Mint	增加流动性，创建 LP 头寸
+    // Burn	减少流动性，计算并记录可提取的 Token
+    // Collect	真正把 Token 转回 LP 钱包
+
+    // 特别注意：
+
+    // Burn 不等于 Collect。
+
+    // Burn 主要负责减少流动性，并将对应的本金及手续费结算到头寸可领取余额中。
+
+    // Collect 才是把钱真正转出去。
     await manager.write.burn([1n]);
     await manager.write.burn([2n]);
     // 查看当前 token 数量
+    // Burn 后第一次查看余额  LP 的 Token0 余额
     expect(await token0.read.balanceOf([sender])).to.equal(
       99994949657964183919574228499n
     );
 
     // 提取 token
+    //     collect(1)：提取第一个头寸的 Token 和手续费
     await manager.write.collect([1n, sender]);
     // 判断 token 是否返回给 testLP，并且大于原来的数量，因为收到了手续费，并且有交易换入了 token0
     // 初始的 token0 是 const initBalanceValue = 100000000000n * 10n ** 18n;
     expect(await token0.read.balanceOf([sender])).to.equal(
       100000000099949495579641839194n
     );
-
+    // collect(2)：提取第二个头寸的 Token 和手续费
     await manager.write.collect([2n, sender]);
     expect(await token0.read.balanceOf([sender])).to.equal(
       100000000099999999999999999997n
