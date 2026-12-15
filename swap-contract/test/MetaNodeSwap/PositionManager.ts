@@ -365,6 +365,7 @@ describe("PositionManager", function () {
     // Collect 才是把钱真正转出去。
     await manager.write.burn([1n]);
     await manager.write.burn([2n]);
+    // sender 的意思是：发送者、发起交易的人。
     // 查看当前 token 数量
     // Burn 后第一次查看余额  LP 的 Token0 余额
     expect(await token0.read.balanceOf([sender])).to.equal(
@@ -372,7 +373,7 @@ describe("PositionManager", function () {
     );
 
     // 提取 token
-    //     collect(1)：提取第一个头寸的 Token 和手续费
+    //     collect(1)：提取第一个头寸的 Token 和手续费    sender 的意思是：发送者、发起交易的人。
     await manager.write.collect([1n, sender]);
     // 判断 token 是否返回给 testLP，并且大于原来的数量，因为收到了手续费，并且有交易换入了 token0
     // 初始的 token0 是 const initBalanceValue = 100000000000n * 10n ** 18n;
@@ -380,7 +381,7 @@ describe("PositionManager", function () {
       100000000099949495579641839194n
     );
     // collect(2)：提取第二个头寸的 Token 和手续费
-    await manager.write.collect([2n, sender]);
+    await manager.write.collect([2n, sender]);  //  sender 的意思是：发送者、发起交易的人。
     expect(await token0.read.balanceOf([sender])).to.equal(
       100000000099999999999999999997n
     );
