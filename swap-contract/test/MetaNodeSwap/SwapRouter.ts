@@ -20,6 +20,7 @@ describe("SwapRouter", function () {
     const sqrtPriceX96 = BigInt(encodeSqrtRatioX96(10000, 1).toString());
 
     // 建立池子，同样的 token0 和 token1，两种不同的费率
+    // 创建两个不同手续费的交易池
     await poolManager.write.createAndInitializePoolIfNecessary([
       {
         token0: token0.address,
@@ -47,7 +48,11 @@ describe("SwapRouter", function () {
       poolManager.address,
     ]);
 
-    // 注入流动性
+
+
+    // 6. 注入流动性
+
+     // 两个池子分别注入 50000 单位流动性
     // 部署一个 LP 测试合约
     const testLP = await viem.deployContract("TestLP");
     // 给 testLP 发 token
@@ -64,6 +69,7 @@ describe("SwapRouter", function () {
     // 给池子1注入流动性
     await token0.write.approve([pool1Address, initBalanceValue]);
     await token1.write.approve([pool1Address, initBalanceValue]);
+    // 两个池子分别注入 50000 单位流动性
     await testLP.write.mint([
       testLP.address,
       50000n * 10n ** 18n,
@@ -93,6 +99,8 @@ describe("SwapRouter", function () {
     const [owner] = await hre.viem.getWalletClients();
     const [sender] = await owner.getAddresses();
 
+    // 7. 获取交易账户
+    // 返回 swapRouter、token0、token1、sender
     return {
       swapRouter,
       token0,
@@ -101,11 +109,20 @@ describe("SwapRouter", function () {
     };
   }
 
+  // 业务场景：我有 10 个 token0，想知道能换多少 token1。
   it("exactInput", async function () {
     const { swapRouter, token0, token1, sender } = await deployFixture();
     await token0.write.mint([sender, 1000000000000n * 10n ** 18n]);
     await token0.write.approve([swapRouter.address, 100n * 10n ** 18n]);
-
+  //   参数	含义
+  // tokenIn	输入代币 token0
+  // tokenOut	输出代币 token1
+  // amountIn	输入 10 个 token0
+  // amountOutMinimum	最低接收数量，0 表示不设置最低限制
+  // indexPath	使用哪些交易池
+  // sqrtPriceLimitX96	价格限制
+  // recipient	接收代币的账户
+  // deadline	交易截止时间
     await swapRouter.write.exactInput([
       {
         tokenIn: token0.address,
