@@ -67,6 +67,10 @@ describe("SwapRouter", function () {
       0,
     ]);
     // 给池子1注入流动性
+    // 授权 pool1Address（交易池合约）使用当前账户的 token0，最多可以使用 initBalanceValue 数量。
+    //     两个参数：
+    // - pool1Address：被授权的合约地址。
+    // - initBalanceValue：授权额度。   注意：approve 只是授权，不代表代币已经转走。
     await token0.write.approve([pool1Address, initBalanceValue]);
     await token1.write.approve([pool1Address, initBalanceValue]);
     // 两个池子分别注入 50000 单位流动性
@@ -88,6 +92,7 @@ describe("SwapRouter", function () {
     // 给池子2注入流动性
     await token0.write.approve([pool2Address, initBalanceValue]);
     await token1.write.approve([pool2Address, initBalanceValue]);
+    // 调用 TestLP 合约的 mint 方法，向 pool2Address 对应的交易池注入流动性，并铸造 LP 头寸。
     await testLP.write.mint([
       testLP.address,
       50000n * 10n ** 18n,
@@ -95,7 +100,8 @@ describe("SwapRouter", function () {
       token0.address,
       token1.address,
     ]);
-
+    // - owner：钱包客户端对象。
+    // - sender：钱包对应的账户地址。
     const [owner] = await hre.viem.getWalletClients();
     const [sender] = await owner.getAddresses();
 
