@@ -148,30 +148,44 @@ describe("SwapRouter", function () {
   });
 
   it("exactOutput", async function () {
+  //     - swapRouter：交易路由器。
+  // - token0：输入代币。
+  // - token1：输出代币。
+  // - sender：用户账户地址。
     const { swapRouter, token0, token1, sender } = await deployFixture();
     await token0.write.mint([sender, 1000000000000n * 10n ** 18n]);
+    // 授权 SwapRouter 最多使用 100 个 token0。
     await token0.write.approve([swapRouter.address, 100n * 10n ** 18n]);
 
     await swapRouter.write.exactOutput([
       {
+        // 指定输入代币为 token0。
         tokenIn: token0.address,
+        // 指定输出代币为 token1。
         tokenOut: token1.address,
+       // 目标获得 10 个 token1（18 位精度）。
         amountOut: 10n * 10n ** 18n,
+        // 最多允许花费 10 个 token0。
         amountInMaximum: 10n * 10n ** 18n,
+        // 指定使用索引为 0 和 1 的交易池。
         indexPath: [0, 1],
         sqrtPriceLimitX96: BigInt(encodeSqrtRatioX96(100, 1).toString()),
+        // 指定交易获得的 token1 发送给用户 sender。
         recipient: sender,
+        // 设置交易截止时间为当前时间之后 1000 秒。
         deadline: BigInt(Math.floor(Date.now() / 1000) + 1000),
       },
     ]);
 
-    // 检查支出的 tokenIn 数量
+    // 查询交易完成后，用户 sender 剩余的 token0 余额。
     const token0Amount = await token0.read.balanceOf([sender]);
+    // 用初始余额减去用户 sender 的余额，得到实际支出的 token0。
     expect(1000000000000n * 10n ** 18n - token0Amount).to.equal(
       1003011033103311n
     );
     // 检查收到的 tokenOut 数量
     const token1Amount = await token1.read.balanceOf([sender]);
+    // 验证用户实际收到 10 个 token1。
     expect(token1Amount).to.equal(10000000000000000000n);
   });
 
