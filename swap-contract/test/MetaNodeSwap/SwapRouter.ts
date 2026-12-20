@@ -146,7 +146,8 @@ describe("SwapRouter", function () {
     const token1Amount = await token1.read.balanceOf([sender]);
     expect(token1Amount).to.equal(97750848089103280585132n); // 大概是 97760 * 10 ** 18，按照 10000 的价格
   });
-
+  // 输入固定数量的代币，计算能换出多少代币。
+  // 验证用户支付一定数量的 token0 后，能否准确获得指定的 10 个 token1，并检查实际花费是否正确。
   it("exactOutput", async function () {
   //     - swapRouter：交易路由器。
   // - token0：输入代币。
@@ -156,7 +157,7 @@ describe("SwapRouter", function () {
     await token0.write.mint([sender, 1000000000000n * 10n ** 18n]);
     // 授权 SwapRouter 最多使用 100 个 token0。
     await token0.write.approve([swapRouter.address, 100n * 10n ** 18n]);
-
+    // 指定想获得的代币数量，让路由器自动计算需要支付多少输入代币。
     await swapRouter.write.exactOutput([
       {
         // 指定输入代币为 token0。
@@ -189,6 +190,9 @@ describe("SwapRouter", function () {
     expect(token1Amount).to.equal(10000000000000000000n);
   });
 
+    //   exactInput	真正执行交易，花 10 个 token0 换 token1
+    // quoteExactInput	只模拟计算，看看 10 个 token0 能换多少 token1
+    // 模拟用 10 个 token0 兑换 token1，但不真正执行交易，只计算能够得到多少 token1。
   it("quoteExactInput", async function () {
     const { swapRouter, token0, token1 } = await deployFixture();
 
@@ -201,9 +205,17 @@ describe("SwapRouter", function () {
         sqrtPriceLimitX96: BigInt(encodeSqrtRatioX96(100, 1).toString()),
       },
     ]);
+
+    //     因为 Uniswap V3 不是简单按照固定价格兑换。
+
+    // 实际计算会受到几个因素影响：
+    // 1. 手续费：两个交易池分别设置了 0.3% 和 1% 的手续费。
+    // 2. 价格变化：兑换过程中，池子的 token 储备发生变化，价格也会变化。
+    // 3. 流动性：池子的流动性决定了交易对价格的影响程度。    流动性越大，同样金额的交易对价格影响越小；流动性越小，价格变化越明显。
+    // 所以实际兑换数量会低于理论数量。
     expect(data.result).to.equal(97750848089103280585132n); // 10 个 token0 按照 10000 的价格大概可以换 97750 token1
   });
-
+// 模拟购买 10000 个 token1，计算需要支付多少 token0，但不真正执行交易。
   it("quoteExactOutput", async function () {
     const { swapRouter, token0, token1 } = await deployFixture();
 
