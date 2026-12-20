@@ -8,14 +8,26 @@ describe("Lock", function () {
   // We use loadFixture to run this setup once, snapshot that state,
   // and reset Hardhat Network to that snapshot in every test.
   async function deployOneYearLockFixture() {
+    // 计算一年时间
     const ONE_YEAR_IN_SECS = 365 * 24 * 60 * 60;
-
+    // 把 1 Gwei 转换成区块链使用的最小单位 Wei。    
     const lockedAmount = parseGwei("1");
+    //     - time.latest()：获取当前区块时间戳。
+    // - ONE_YEAR_IN_SECS：一年对应的秒数。
+    // - 两者相加：得到一年后的解锁时间。
+    // - BigInt()：转换成 JavaScript 大整数，方便与 Solidity 的 uint 类型交互。
     const unlockTime = BigInt((await time.latest()) + ONE_YEAR_IN_SECS);
 
     // Contracts are deployed using the first signer/account by default
+    //     获取两个测试钱包：
+    // - owner：第一个账户，作为合约部署者和所有者。
+    // - otherAccount：第二个账户，用于模拟其他用户。
     const [owner, otherAccount] = await hre.viem.getWalletClients();
-
+    // 部署 Lock 合约
+    //     参数	含义
+    // """Lock"""	要部署的 Solidity 合约名称
+    // [unlockTime]	构造函数参数，即解锁时间
+    // value: lockedAmount	部署时向合约转入的 ETH
     const lock = await hre.viem.deployContract("Lock", [unlockTime], {
       value: lockedAmount,
     });
@@ -31,7 +43,7 @@ describe("Lock", function () {
       publicClient,
     };
   }
-
+  // 获取公共客户端，主要用于读取区块链数据。   
   describe("Deployment", function () {
     it("Should set the right unlockTime", async function () {
       const { lock, unlockTime } = await loadFixture(deployOneYearLockFixture);
